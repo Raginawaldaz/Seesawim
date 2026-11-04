@@ -2,7 +2,7 @@
 
 A small terminal text editor inspired by Vim — without the usual mode-switching friction.
 
-**Chinese version:** [README-CN.md](./README-CN.md)
+**Chinese version:** [README.ZH.md](README.ZH.md)
 
 ## Background
 

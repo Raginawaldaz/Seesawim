@@ -83,16 +83,24 @@ With no argument, Seesawim opens `demo.txt` in the project root.
 |-----|--------|
 | `h` / `l` | Move left / right |
 | `j` / `k` | Move down / up |
+| `0` / `^` / `$` | Line start / first non-blank / line end |
+| `gg` / `G` / `N`+`G` | First line / last line / line N |
 | `N` + motion | Repeat, e.g. `5j` |
+| `w` / `b` / `e` | Word forward / back / end (extension) |
 
 ### Editing
 
 | Key | Action |
 |-----|--------|
-| `i`, `Ctrl+↓`, or `Ctrl+J` | Insert mode |
+| `i` / `a` / `I` / `A` | Insert at cursor / after / first non-blank / end |
+| `o` / `O` | Open line below / above and insert |
+| `Ctrl+↓` or `Ctrl+J` | Insert mode (seesaw) |
 | `Ctrl+↑` or `Ctrl+K` | Command mode |
 | `Enter` (insert) | Split at caret; continue on the new line below |
 | `Backspace` at col 0 (insert) | Join with previous line |
+| `Home` / `End` / `Delete` (insert) | Caret / delete forward |
+| `Ctrl+W` (insert) | Delete word before caret (extension) |
+| `x` / `dd` / `yy` / `p` / `P` | Delete char / delete lines / yank / put (extension) |
 | `u` (command) | Undo (extension; see `settings.yaml`) |
 | `Ctrl+R` (command) | Redo |
 
@@ -100,6 +108,7 @@ With no argument, Seesawim opens `demo.txt` in the project root.
 
 | Command | Action |
 |---------|--------|
+| `:N` | Jump to line N (clamped) |
 | `:w` | Save (`"path" NL, NB written`) |
 | `:w file` | Save as |
 | `:q` | Quit. Unsaved changes: stay in the editor and show `E37` |
@@ -126,6 +135,8 @@ Seesawim/
     extensions/           # Optional features (1/0 in settings.yaml)
       undo/
       count/
+      wordMotion/
+      lineOps/
       lineNumbers/
       cursorLine/
       autoClearMessage/
@@ -142,6 +153,8 @@ Toggle optional features with `1` (on) or `0` (off):
 extensions:
   undo: 1              # u / Ctrl+R
   count: 1             # digit prefixes like 5j
+  wordMotion: 1        # w / b / e, insert Ctrl+W
+  lineOps: 1           # x / dd / yy / p / P
   lineNumbers: 1
   cursorLine: 1        # current-line marker
   autoClearMessage: 1  # clear status message on next key

@@ -83,16 +83,24 @@ npm start -- "D:\Seesawim\Demo.txt"
 |------|------|
 | `h` / `l` | 左 / 右 |
 | `j` / `k` | 下 / 上 |
+| `0` / `^` / `$` | 行首 / 首个非空 / 行尾 |
+| `gg` / `G` / `N`+`G` | 文件首行 / 末行 / 第 N 行 |
 | `N` + 动作 | 重复，例如 `5j` |
+| `w` / `b` / `e` | 词前进 / 后退 / 词尾（扩展） |
 
 ### 编辑
 
 | 按键 | 作用 |
 |------|------|
-| `i`、`Ctrl+↓` 或 `Ctrl+J` | 进入输入模式 |
+| `i` / `a` / `I` / `A` | 当前位置 / 其后 / 首个非空 / 行尾进入输入 |
+| `o` / `O` | 下方 / 上方开新行并进入输入 |
+| `Ctrl+↓` 或 `Ctrl+J` | 进入输入模式（跷跷板） |
 | `Ctrl+↑` 或 `Ctrl+K` | 进入指令模式 |
 | `Enter`（输入模式） | 在光标处断行，继续编辑新行 |
 | 行首 `Backspace`（输入模式） | 与上一行合并 |
+| `Home` / `End` / `Delete`（输入模式） | 行首尾 / 向后删除 |
+| `Ctrl+W`（输入模式） | 删除光标前一个词（扩展） |
+| `x` / `dd` / `yy` / `p` / `P` | 删字符 / 删行 / 复制行 / 粘贴（扩展） |
 | `u`（指令模式） | 撤销（扩展，见 `settings.yaml`） |
 | `Ctrl+R`（指令模式） | 重做 |
 
@@ -100,6 +108,7 @@ npm start -- "D:\Seesawim\Demo.txt"
 
 | 命令 | 作用 |
 |------|------|
+| `:N` | 跳到第 N 行（自动 clamp） |
 | `:w` | 保存（状态栏显示 `"路径" NL, NB written`） |
 | `:w 文件` | 另存为 |
 | `:q` | 退出。有未保存改动时留在编辑器并显示 `E37` |
@@ -126,6 +135,8 @@ Seesawim/
     extensions/           # 可选功能（settings.yaml 里 1/0）
       undo/
       count/
+      wordMotion/
+      lineOps/
       lineNumbers/
       cursorLine/
       autoClearMessage/
@@ -142,6 +153,8 @@ Seesawim/
 extensions:
   undo: 1              # u / Ctrl+R
   count: 1             # 数字前缀，如 5j
+  wordMotion: 1        # w / b / e，输入模式 Ctrl+W
+  lineOps: 1           # x / dd / yy / p / P
   lineNumbers: 1
   cursorLine: 1        # 当前行标记
   autoClearMessage: 1  # 下一次按键清除状态栏消息

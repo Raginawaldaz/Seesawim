@@ -91,11 +91,11 @@ export default {
   setup(ctx) {
     /** @type {string[]} */
     let register = [];
-    /** @type {null|'d'|'y'} */
-    let pending = null;
 
     function clearPending() {
-      pending = null;
+      if (ctx.state.pendingOp === 'd' || ctx.state.pendingOp === 'y') {
+        ctx.state.pendingOp = '';
+      }
     }
 
     ctx.on('modeChange', () => {
@@ -105,9 +105,12 @@ export default {
     ctx.addCommandKey((cmdKey) => {
       if (ctx.state.mode !== 'command') return null;
 
-      if (pending === 'd') {
+      if (ctx.state.pendingOp === 'd') {
         clearPending();
-        if (cmdKey !== 'd') return null;
+        if (cmdKey !== 'd') {
+          ctx.state.countPrefix = '';
+          return null;
+        }
         const count = takeCount(ctx.state);
         const before = {
           row: ctx.state.cursor.row,
@@ -122,21 +125,20 @@ export default {
         return { handled: true, enterInsert: false, enterEx: false, message: null };
       }
 
-      if (pending === 'y') {
+      if (ctx.state.pendingOp === 'y') {
         clearPending();
-        if (cmdKey !== 'y') return null;
+        if (cmdKey !== 'y') {
+          ctx.state.countPrefix = '';
+          return null;
+        }
         const count = takeCount(ctx.state);
         const result = yankLines(ctx.buffer, ctx.state.cursor, count);
         register = result.register;
         return { handled: true, enterInsert: false, enterEx: false, message: null };
       }
 
-      if (cmdKey === 'd') {
-        pending = 'd';
-        return { handled: true, enterInsert: false, enterEx: false, message: null };
-      }
-      if (cmdKey === 'y') {
-        pending = 'y';
+      if (cmdKey === 'd' || cmdKey === 'y') {
+        ctx.state.pendingOp = cmdKey;
         return { handled: true, enterInsert: false, enterEx: false, message: null };
       }
 

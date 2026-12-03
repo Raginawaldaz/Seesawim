@@ -16,11 +16,9 @@ export function takeCount(state) {
   return Math.max(1, parseInt(raw, 10) || 1);
 }
 
-/** Pending first `g` of `gg` (keep countPrefix until second key). */
-let pendingG = false;
-
-export function clearCommandPending() {
-  pendingG = false;
+/** Clear any pending multi-key command operator on state. */
+export function clearCommandPending(state) {
+  if (state) state.pendingOp = '';
 }
 
 /**
@@ -40,20 +38,20 @@ export function handleCommandKey(state, key) {
 
   // gg: first g does not consume count; second g uses it (default line 1).
   if (key === 'g') {
-    if (!pendingG) {
-      pendingG = true;
+    if (state.pendingOp !== 'g') {
+      state.pendingOp = 'g';
       result.handled = true;
       return result;
     }
-    pendingG = false;
+    state.pendingOp = '';
     const count = takeCount(state);
     state.cursor = gotoLine(state.cursor, buffer, count);
     result.handled = true;
     return result;
   }
 
-  if (pendingG) {
-    pendingG = false;
+  if (state.pendingOp === 'g') {
+    state.pendingOp = '';
   }
 
   if (key === 'G') {
@@ -167,9 +165,10 @@ export function handleCommandKey(state, key) {
     return result;
   }
 
-  // Unknown key after a count prefix: drop the prefix (Vim-like)
-  if (state.countPrefix) {
+  // Unknown key after a count prefix or pending operator: drop it (Vim-like)
+  if (state.countPrefix || state.pendingOp) {
     state.countPrefix = '';
+    state.pendingOp = '';
     result.handled = true;
     result.message = '';
   }

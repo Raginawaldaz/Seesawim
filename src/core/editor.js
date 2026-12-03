@@ -37,6 +37,7 @@ export function startEditor(filePath) {
     buffer,
     cursor: createCursor(0, 0),
     countPrefix: '',
+    pendingOp: '',
     filePath: resolved,
     dirty: false,
     message: exists ? '' : 'New file (not on disk yet)',
@@ -45,6 +46,7 @@ export function startEditor(filePath) {
     inputText: '',
     inputCol: 0,
     inputHScroll: 0,
+    codeHScroll: 0,
   };
 
   let shuttingDown = false;
@@ -153,7 +155,7 @@ export function startEditor(filePath) {
 
   function enterCommandMode() {
     setMode('command');
-    clearCommandPending();
+    clearCommandPending(state);
     state.countPrefix = '';
     state.inputText = '';
     state.inputCol = 0;
@@ -165,7 +167,7 @@ export function startEditor(filePath) {
   function enterInsertMode() {
     if (state.mode === 'insert') return;
     setMode('insert');
-    clearCommandPending();
+    clearCommandPending(state);
     state.countPrefix = '';
     state.cursor = clampCursor(state.cursor, buffer);
     state.inputText = buffer.getLine(state.cursor.row);
@@ -178,7 +180,7 @@ export function startEditor(filePath) {
 
   function enterExMode() {
     setMode('ex');
-    clearCommandPending();
+    clearCommandPending(state);
     state.countPrefix = '';
     state.inputText = ':';
     state.inputCol = 1;
@@ -450,13 +452,29 @@ export function startEditor(filePath) {
       shutdown(0);
       return;
     }
+    if (key.full === 'escape' || key.name === 'escape') {
+      if (state.countPrefix || state.pendingOp) {
+        state.countPrefix = '';
+        clearCommandPending(state);
+        paint();
+      }
+      return;
+    }
+
+    const cmdKey = commandKeyFromBlessed(ch, key);
+    // Cancel pending `g` before extension dispatch so `g` + extension key does not stick.
+    if (state.pendingOp === 'g' && cmdKey !== 'g') {
+      state.pendingOp = '';
+    }
+    const pendingBefore = state.pendingOp;
 
     // Extensions first (count digits, undo u / Ctrl+R, …)
-    const extResult = host.runCommandKeys(
-      commandKeyFromBlessed(ch, key) || '',
-      key
-    );
+    const extResult = host.runCommandKeys(cmdKey || '', key);
     if (extResult && extResult.handled) {
+      const isDigit = cmdKey && cmdKey >= '0' && cmdKey <= '9';
+      if (pendingBefore && !isDigit && state.pendingOp === pendingBefore) {
+        state.pendingOp = '';
+      }
       if (extResult.enterInsert) {
         enterInsertMode();
         return;
@@ -473,7 +491,6 @@ export function startEditor(filePath) {
       return;
     }
 
-    const cmdKey = commandKeyFromBlessed(ch, key);
     if (!cmdKey) return;
 
     const result = handleCommandKey(state, cmdKey);

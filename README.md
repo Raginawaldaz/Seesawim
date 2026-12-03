@@ -69,11 +69,11 @@ With no argument, Seesawim opens `demo.txt` in the project root.
 
 | Mode | How to enter | What it does |
 |------|----------------|--------------|
-| **Command** | `Ctrl+↑` or `Ctrl+K` | Bottom line is empty. Keys are commands (`hjkl`, counts, `i`, `:`). Real cursor is hidden; current line stays highlighted. |
-| **Insert** | `Ctrl+↓`, `Ctrl+J`, or `i` | Bottom line shows the current buffer line. The real cursor sits in that row (IME follows it). Edit there; changes sync to the viewport. `Enter` splits the line at the caret (right half moves to a new line below). Backspace at column 0 joins with the previous line. |
-| **Ex** | `:` in command mode | Type ex commands in the bottom line (`:w`, `:q`, …), then `Enter`. |
+| **Command** | `Ctrl+↑` or `Ctrl+K` | Bottom line is empty (`red` frame). Keys are commands (`hjkl`, counts, `i`, `:`). Real cursor is hidden while the code viewport highlights the current line and block cursor. |
+| **Insert** | `Ctrl+↓`, `Ctrl+J`, or `i` | Bottom line shows the current buffer line (`white` frame). The real cursor sits in that row (IME follows it), with a matching mirror caret above; changes sync to the viewport. `Enter` splits the line at the caret (right half moves to a new line below). Backspace at column 0 joins with the previous line. |
+| **Ex** | `:` in command mode | Type ex commands in the bottom line (`yellow` frame: `:w`, `:q`, …), then `Enter`. |
 
-`Esc` also returns to command mode from insert / ex (handy fallback). `Ctrl+C` quits the process.
+`Esc` returns to command mode from insert / ex, and cancels any pending count or key prefix (`g`, `d`, `y`) in command mode. `Ctrl+C` quits the process.
 
 ## Keybindings (MVP)
 

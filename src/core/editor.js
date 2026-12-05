@@ -1,10 +1,10 @@
 import fs from 'fs';
 import path from 'path';
 import { TextBuffer } from './buffer.js';
-import { createCursor, clampCursor } from './cursor.js';
-import { handleCommandKey } from './commands.js';
+import { createCursor, clampCursor, gotoLine } from './cursor.js';
+import { handleCommandKey, clearCommandPending } from './commands.js';
 import { runExCommand, resolveSavePath } from './ex.js';
-import { modeFromBlessedKey, commandKeyFromBlessed } from './keys.js';
+import { modeFromBlessedKey, commandKeyFromBlessed, navKeyFromBlessed } from './keys.js';
 import { createUi, restoreTerminal } from './ui/screen.js';
 import { createRenderer } from './ui/renderer.js';
 import { createExtensionHost } from './extensions.js';
@@ -37,6 +37,7 @@ export function startEditor(filePath) {
     buffer,
     cursor: createCursor(0, 0),
     countPrefix: '',
+    pendingOp: '',
     filePath: resolved,
     dirty: false,
     message: exists ? '' : 'New file (not on disk yet)',
@@ -45,6 +46,7 @@ export function startEditor(filePath) {
     inputText: '',
     inputCol: 0,
     inputHScroll: 0,
+    codeHScroll: 0,
   };
 
   let shuttingDown = false;
@@ -153,6 +155,7 @@ export function startEditor(filePath) {
 
   function enterCommandMode() {
     setMode('command');
+    clearCommandPending(state);
     state.countPrefix = '';
     state.inputText = '';
     state.inputCol = 0;
@@ -164,6 +167,7 @@ export function startEditor(filePath) {
   function enterInsertMode() {
     if (state.mode === 'insert') return;
     setMode('insert');
+    clearCommandPending(state);
     state.countPrefix = '';
     state.cursor = clampCursor(state.cursor, buffer);
     state.inputText = buffer.getLine(state.cursor.row);
@@ -176,6 +180,7 @@ export function startEditor(filePath) {
 
   function enterExMode() {
     setMode('ex');
+    clearCommandPending(state);
     state.countPrefix = '';
     state.inputText = ':';
     state.inputCol = 1;
@@ -232,6 +237,10 @@ export function startEditor(filePath) {
       const result = await runExCommand(state, raw, api);
       if (shuttingDown || result.quit) return;
       enterCommandMode();
+      if (result.gotoLine != null) {
+        state.cursor = gotoLine(state.cursor, buffer, result.gotoLine);
+        paint();
+      }
       if (result.message) {
         setMessage(result.message, result.ok === false ? 'error' : 'info');
       }
@@ -281,6 +290,12 @@ export function startEditor(filePath) {
     }
     if (toggle === 'insert') return;
 
+    const extInsert = host.runInsertKeys(ch, key);
+    if (extInsert && extInsert.handled) {
+      paint();
+      return;
+    }
+
     const enter = consumeEnter(key, ch);
     if (enter === 'fire') {
       insertEnter();
@@ -315,16 +330,27 @@ export function startEditor(filePath) {
       return;
     }
 
-    if (key.full === 'home' || key.name === 'home') {
+    const nav = navKeyFromBlessed(key);
+    if (nav === 'home') {
       state.inputCol = 0;
       state.cursor.col = 0;
       paint();
       return;
     }
-    if (key.full === 'end' || key.name === 'end') {
+    if (nav === 'end') {
       state.inputCol = state.inputText.length;
       state.cursor.col = state.inputCol;
       paint();
+      return;
+    }
+    if (nav === 'delete') {
+      if (state.inputCol < state.inputText.length) {
+        state.inputText =
+          state.inputText.slice(0, state.inputCol) +
+          state.inputText.slice(state.inputCol + 1);
+        syncInsertToBuffer();
+        paint();
+      }
       return;
     }
 
@@ -426,13 +452,29 @@ export function startEditor(filePath) {
       shutdown(0);
       return;
     }
+    if (key.full === 'escape' || key.name === 'escape') {
+      if (state.countPrefix || state.pendingOp) {
+        state.countPrefix = '';
+        clearCommandPending(state);
+        paint();
+      }
+      return;
+    }
+
+    const cmdKey = commandKeyFromBlessed(ch, key);
+    // Cancel pending `g` before extension dispatch so `g` + extension key does not stick.
+    if (state.pendingOp === 'g' && cmdKey !== 'g') {
+      state.pendingOp = '';
+    }
+    const pendingBefore = state.pendingOp;
 
     // Extensions first (count digits, undo u / Ctrl+R, …)
-    const extResult = host.runCommandKeys(
-      commandKeyFromBlessed(ch, key) || '',
-      key
-    );
+    const extResult = host.runCommandKeys(cmdKey || '', key);
     if (extResult && extResult.handled) {
+      const isDigit = cmdKey && cmdKey >= '0' && cmdKey <= '9';
+      if (pendingBefore && !isDigit && state.pendingOp === pendingBefore) {
+        state.pendingOp = '';
+      }
       if (extResult.enterInsert) {
         enterInsertMode();
         return;
@@ -449,7 +491,6 @@ export function startEditor(filePath) {
       return;
     }
 
-    const cmdKey = commandKeyFromBlessed(ch, key);
     if (!cmdKey) return;
 
     const result = handleCommandKey(state, cmdKey);

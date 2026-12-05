@@ -17,6 +17,8 @@ export function createExtensionHost({ state, buffer, paint, setMessage }) {
   /** @type {Function[]} */
   const commandKeyHandlers = [];
   /** @type {Function[]} */
+  const insertKeyHandlers = [];
+  /** @type {Function[]} */
   const gutters = [];
   /** @type {Function[]} */
   const lineDecorators = [];
@@ -48,6 +50,9 @@ export function createExtensionHost({ state, buffer, paint, setMessage }) {
     on,
     addCommandKey(fn) {
       commandKeyHandlers.push(fn);
+    },
+    addInsertKey(fn) {
+      insertKeyHandlers.push(fn);
     },
     addGutter(fn) {
       gutters.push(fn);
@@ -85,6 +90,17 @@ export function createExtensionHost({ state, buffer, paint, setMessage }) {
       for (const fn of commandKeyHandlers) {
         try {
           const result = fn(cmdKey, rawKey);
+          if (result && result.handled) return result;
+        } catch {
+          /* ignore */
+        }
+      }
+      return null;
+    },
+    runInsertKeys(ch, key) {
+      for (const fn of insertKeyHandlers) {
+        try {
+          const result = fn(ch, key);
           if (result && result.handled) return result;
         } catch {
           /* ignore */

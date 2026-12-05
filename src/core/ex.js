@@ -20,6 +20,11 @@ export async function runExCommand(state, cmd, api) {
   const raw = String(cmd || '').trim();
   if (!raw) return { ok: true, message: '' };
 
+  // :N — jump to 1-based line number (clamped by the editor).
+  if (/^\d+$/.test(raw)) {
+    return { ok: true, gotoLine: parseInt(raw, 10) };
+  }
+
   const m = /^(write|wq|quit|xit|x|w|q)(!?)(?:\s+(.*))?$/i.exec(raw);
   if (!m) {
     return { ok: false, message: `E492: Not an editor command: ${raw}` };

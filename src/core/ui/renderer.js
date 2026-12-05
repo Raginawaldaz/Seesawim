@@ -1,4 +1,10 @@
-import { escapeTags, displayWidth, sliceDisplay } from './text.js';
+import {
+  escapeTags,
+  displayWidth,
+  sliceDisplay,
+  computeHScroll,
+  renderLineSlice,
+} from './text.js';
 import { placeCursor, hideRealCursor } from './screen.js';
 
 const PROMPT_WIDTH = 2; // "> "
@@ -44,17 +50,25 @@ export function createRenderer(ui, getState, hooks) {
   }
 
   function renderStatus(state) {
-    const modeNames = { command: 'COMMAND', insert: 'INSERT', ex: 'EX' };
-    const mode = modeNames[state.mode] || state.mode.toUpperCase();
+    const modePills = {
+      command: '{inverse} COMMAND {/inverse}',
+      insert: '{black-fg}{cyan-bg} INSERT {/cyan-bg}{/black-fg}',
+      ex: '{black-fg}{yellow-bg} EX {/yellow-bg}{/black-fg}',
+    };
+    const modePill =
+      modePills[state.mode] || `{inverse} ${escapeTags(state.mode.toUpperCase())} {/inverse}`;
     const pos = `${state.cursor.row + 1}:${state.cursor.col + 1}`;
-    const count = state.countPrefix ? `  x${state.countPrefix}` : '';
+    const pendingParts = [];
+    if (state.countPrefix) pendingParts.push(`x${state.countPrefix}`);
+    if (state.pendingOp) pendingParts.push(state.pendingOp);
+    const pending = pendingParts.length ? `  ${escapeTags(pendingParts.join(' '))}` : '';
     const kind = state.messageKind || 'info';
     let msg = '';
     if (state.message) {
       const color = kind === 'error' ? 'red' : 'white';
       msg = `  {${color}-fg}${escapeTags(state.message)}{/${color}-fg}`;
     }
-    const content = ` {inverse} ${mode} {/inverse}  ${pos}${count}${msg}`;
+    const content = ` ${modePill}  ${pos}${pending}${msg}`;
     const key = content;
     if (key === cache.statusKey) return;
     cache.statusKey = key;
@@ -68,9 +82,13 @@ export function createRenderer(ui, getState, hooks) {
     const text = mode === 'command' ? '' : state.inputText;
     const caretCol = state.inputCol;
     const width = screen.width || 80;
-    const typingText = mode === 'insert';
-    const borderFg = typingText ? 'white' : 'red';
-    const prompt = typingText ? '>' : '{red-fg}>{/red-fg}';
+    const borderFg = mode === 'insert' ? 'white' : mode === 'ex' ? 'yellow' : 'red';
+    const prompt =
+      mode === 'insert'
+        ? '>'
+        : mode === 'ex'
+          ? '{yellow-fg}>{/yellow-fg}'
+          : '{red-fg}>{/red-fg}';
 
     const inputKey = `${mode}|${text}|${caretCol}|${state.inputHScroll}|${width}|${borderFg}`;
     if (inputKey === cache.inputKey) {
@@ -94,11 +112,7 @@ export function createRenderer(ui, getState, hooks) {
     const col = Math.max(0, Math.min(caretCol ?? value.length, value.length));
     const avail = Math.max(1, width - PROMPT_WIDTH);
     const caretW = displayWidth(value.slice(0, col));
-
-    let hscroll = Number.isFinite(state.inputHScroll) ? state.inputHScroll : 0;
-    if (caretW < hscroll) hscroll = caretW;
-    if (caretW - hscroll >= avail) hscroll = caretW - avail + 1;
-    if (hscroll < 0) hscroll = 0;
+    const hscroll = computeHScroll(value, col, state.inputHScroll, avail, 1);
     state.inputHScroll = hscroll;
 
     const visible = sliceDisplay(value, hscroll, avail);
@@ -156,10 +170,16 @@ export function createRenderer(ui, getState, hooks) {
     const gutterW = displayWidth(stripTags(gutterSample));
     const bodyWidth = Math.max(1, width - gutterW);
 
+    const curLine = buffer.getLine(cursor.row) ?? '';
+    const hscroll = computeHScroll(curLine, cursor.col, state.codeHScroll, bodyWidth, 1);
+    state.codeHScroll = hscroll;
+
     const key = [
       buffer.version,
       cursor.row,
+      cursor.col,
       top,
+      hscroll,
       viewH,
       width,
       state.mode,
@@ -169,14 +189,19 @@ export function createRenderer(ui, getState, hooks) {
     if (key === cache.codeKey) return;
     cache.codeKey = key;
 
+    const cursorStyle =
+      state.mode === 'insert'
+        ? { openTag: '{black-fg}{cyan-bg}', closeTag: '{/cyan-bg}{/black-fg}' }
+        : { openTag: '{black-fg}{white-bg}', closeTag: '{/white-bg}{/black-fg}' };
+
     const out = [];
     const end = Math.min(lineCount, top + viewH);
     for (let i = top; i < end; i++) {
       const line = buffer.getLine(i) ?? '';
       const gutter = guttersFor(i);
-      const clipped = sliceDisplay(line, 0, bodyWidth);
-      const escaped = escapeTags(clipped) || ' ';
-      const body = decorateBody(i, escaped);
+      const cursorSpec = i === cursor.row ? { col: cursor.col, ...cursorStyle } : null;
+      const rendered = renderLineSlice(line, hscroll, bodyWidth, cursorSpec);
+      const body = decorateBody(i, rendered);
       out.push(`${gutter}${body}`);
     }
     // Pad remaining viewport rows so leftover content does not linger

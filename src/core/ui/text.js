@@ -101,59 +101,106 @@ export function sliceDisplay(str, startCol, maxWidth) {
   return out;
 }
 
+const MATCH_OPEN = '{black-fg}{yellow-bg}';
+const MATCH_CLOSE = '{/yellow-bg}{/black-fg}';
+
 /**
- * Slice `line` for the code viewport and wrap the cursor cell (or EOL space)
- * in `cursorSpec.openTag` / `cursorSpec.closeTag` while escaping braces safely.
+ * Slice `line` for the code viewport, optionally highlighting match spans and
+ * wrapping the cursor cell (or EOL space) while escaping braces safely.
  * @param {string} line
  * @param {number} startCol
  * @param {number} maxWidth
  * @param {null | { col: number, openTag: string, closeTag: string }} [cursorSpec]
+ * @param {null | Array<{ start: number, end: number, openTag?: string, closeTag?: string }>} [highlights]
  */
-export function renderLineSlice(line, startCol, maxWidth, cursorSpec = null) {
+export function renderLineSlice(
+  line,
+  startCol,
+  maxWidth,
+  cursorSpec = null,
+  highlights = null
+) {
   const s = String(line ?? '');
   if (Math.max(0, maxWidth || 0) === 0) return '';
-  if (!cursorSpec) {
+  const rawSpans = Array.isArray(highlights)
+    ? highlights.filter((h) => h && h.end > h.start)
+    : [];
+  if (!cursorSpec && !rawSpans.length) {
     return escapeTags(sliceDisplay(s, startCol, maxWidth)) || ' ';
   }
 
-  const targetCol = Math.max(0, Math.min(cursorSpec.col ?? 0, s.length));
-  const openTag = cursorSpec.openTag || '';
-  const closeTag = cursorSpec.closeTag || '';
-  let before = '';
-  let cursorStr = '';
-  let after = '';
+  const spans =
+    rawSpans.length > 1
+      ? rawSpans.slice().sort((a, b) => a.start - b.start)
+      : rawSpans;
+  const hasCursor = !!cursorSpec;
+  const targetCol = hasCursor
+    ? Math.max(0, Math.min(cursorSpec.col ?? 0, s.length))
+    : -1;
+  const cursorOpen = cursorSpec?.openTag || '';
+  const cursorClose = cursorSpec?.closeTag || '';
+
+  let spanIdx = 0;
   let cursorDone = false;
+  let out = '';
+  let curKey = 'none';
+  let curOpen = '';
+  let curClose = '';
+  let curText = '';
+
+  function flushSegment() {
+    if (!curText) return;
+    const escaped = escapeTags(curText);
+    out += curOpen ? `${curOpen}${escaped}${curClose}` : escaped;
+    curText = '';
+  }
+
+  function pushSegment(key, open, close, text) {
+    if (!text) return;
+    if (key !== curKey) {
+      flushSegment();
+      curKey = key;
+      curOpen = open;
+      curClose = close;
+    }
+    curText += text;
+  }
 
   const { col, taken, start, limit } = walkDisplaySlice(
     s,
     startCol,
     maxWidth,
     (text, charStart, charEnd, skipped) => {
-      const isTarget = !cursorDone && targetCol >= charStart && targetCol < charEnd;
+      const isTarget =
+        hasCursor && !cursorDone && targetCol >= charStart && targetCol < charEnd;
       if (skipped) {
         if (isTarget) cursorDone = true;
         return;
       }
       if (isTarget) {
-        cursorStr = text;
         cursorDone = true;
-      } else if (!cursorDone) {
-        before += text;
+        pushSegment('cursor', cursorOpen, cursorClose, text);
+        return;
+      }
+
+      while (spanIdx < spans.length && spans[spanIdx].end <= charStart) {
+        spanIdx += 1;
+      }
+      const span = spanIdx < spans.length ? spans[spanIdx] : null;
+      if (span && charStart < span.end && charEnd > span.start) {
+        const open = span.openTag || MATCH_OPEN;
+        const close = span.closeTag || MATCH_CLOSE;
+        pushSegment(`match:${open}:${close}`, open, close, text);
       } else {
-        after += text;
+        pushSegment('none', '', '', text);
       }
     }
   );
 
-  if (!cursorDone && targetCol >= s.length && col >= start && taken + 1 <= limit) {
-    cursorStr = ' ';
-    cursorDone = true;
+  if (hasCursor && !cursorDone && targetCol >= s.length && col >= start && taken + 1 <= limit) {
+    pushSegment('cursor', cursorOpen, cursorClose, ' ');
   }
 
-  let out = escapeTags(before);
-  if (cursorStr) {
-    out += `${openTag}${escapeTags(cursorStr)}${closeTag}`;
-  }
-  out += escapeTags(after);
+  flushSegment();
   return out || ' ';
 }

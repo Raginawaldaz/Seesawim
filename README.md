@@ -72,8 +72,9 @@ With no argument, Seesawim opens `demo.txt` in the project root.
 | **Command** | `Ctrl+↑` or `Ctrl+K` | Bottom line is empty (`red` frame). Keys are commands (`hjkl`, counts, `i`, `:`). Real cursor is hidden while the code viewport highlights the current line and block cursor. |
 | **Insert** | `Ctrl+↓`, `Ctrl+J`, or `i` | Bottom line shows the current buffer line (`white` frame). The real cursor sits in that row (IME follows it), with a matching mirror caret above; changes sync to the viewport. `Enter` splits the line at the caret (right half moves to a new line below). Backspace at column 0 joins with the previous line. |
 | **Ex** | `:` in command mode | Type ex commands in the bottom line (`yellow` frame: `:w`, `:q`, …), then `Enter`. |
+| **Search** | `/` or `?` in command mode | Incremental case-insensitive search in the bottom line (`green` frame, extension). Highlights matches live and restores origin on `Esc`. |
 
-`Esc` returns to command mode from insert / ex, and cancels any pending count or key prefix (`g`, `d`, `y`) in command mode. `Ctrl+C` quits the process.
+`Esc` returns to command mode from insert / ex / search, and in command mode clears any pending count or key prefix (`g`, `d`, `y`) or active search highlights. `Ctrl+C` quits the process.
 
 ## Keybindings (MVP)
 
@@ -87,6 +88,8 @@ With no argument, Seesawim opens `demo.txt` in the project root.
 | `gg` / `G` / `N`+`G` | First line / last line / line N |
 | `N` + motion | Repeat, e.g. `5j` |
 | `w` / `b` / `e` | Word forward / back / end (extension) |
+| `/` / `?` | Search forward / backward (case-insensitive, extension) |
+| `n` / `N` | Next / previous match (`count` supported, extension) |
 
 ### Editing
 
@@ -115,6 +118,7 @@ With no argument, Seesawim opens `demo.txt` in the project root.
 | `:wq` / `:x` | Save and quit |
 | `:q!` | Quit without saving (restores the previous terminal) |
 | `:wq!` | Write and quit |
+| `:noh` / `:nohlsearch` | Clear search highlights (extension) |
 
 ## Project layout
 
@@ -137,6 +141,7 @@ Seesawim/
       count/
       wordMotion/
       lineOps/
+      search/
       lineNumbers/
       cursorLine/
       autoClearMessage/
@@ -155,6 +160,7 @@ extensions:
   count: 1             # digit prefixes like 5j
   wordMotion: 1        # w / b / e, insert Ctrl+W
   lineOps: 1           # x / dd / yy / p / P
+  search: 1            # / / ? / n / N / :noh
   lineNumbers: 1
   cursorLine: 1        # current-line marker
   autoClearMessage: 1  # clear status message on next key

@@ -8,8 +8,15 @@ import { allExtensions } from '../extensions/index.js';
  * @param {import('./buffer.js').TextBuffer} deps.buffer
  * @param {() => void} deps.paint
  * @param {(text: string, kind?: string) => void} deps.setMessage
+ * @param {object} [deps.editorApi]
  */
-export function createExtensionHost({ state, buffer, paint, setMessage }) {
+export function createExtensionHost({
+  state,
+  buffer,
+  paint,
+  setMessage,
+  editorApi = {},
+}) {
   const { settings, error: settingsError } = loadSettings();
 
   /** @type {Map<string, Set<Function>>} */
@@ -18,10 +25,20 @@ export function createExtensionHost({ state, buffer, paint, setMessage }) {
   const commandKeyHandlers = [];
   /** @type {Function[]} */
   const insertKeyHandlers = [];
+  /** @type {Map<string, Function[]>} */
+  const modeKeyHandlers = new Map();
+  /** @type {Function[]} */
+  const exCommandHandlers = [];
   /** @type {Function[]} */
   const gutters = [];
   /** @type {Function[]} */
   const lineDecorators = [];
+  /** @type {Function[]} */
+  const lineHighlighters = [];
+  /** @type {Function[]} */
+  const codeCacheKeys = [];
+  /** @type {Function[]} */
+  const statusSegments = [];
 
   function on(event, fn) {
     if (!listeners.has(event)) listeners.set(event, new Set());
@@ -54,11 +71,36 @@ export function createExtensionHost({ state, buffer, paint, setMessage }) {
     addInsertKey(fn) {
       insertKeyHandlers.push(fn);
     },
+    addModeKey(mode, fn) {
+      if (!modeKeyHandlers.has(mode)) modeKeyHandlers.set(mode, []);
+      modeKeyHandlers.get(mode).push(fn);
+    },
+    addExCommand(fn) {
+      exCommandHandlers.push(fn);
+    },
     addGutter(fn) {
       gutters.push(fn);
     },
     addLineDecorator(fn) {
       lineDecorators.push(fn);
+    },
+    addLineHighlighter(fn) {
+      lineHighlighters.push(fn);
+    },
+    addCodeCacheKey(fn) {
+      codeCacheKeys.push(fn);
+    },
+    addStatusSegment(fn) {
+      statusSegments.push(fn);
+    },
+    enterCommandMode() {
+      editorApi.enterCommandMode?.();
+    },
+    enterInputMode(opts) {
+      editorApi.enterInputMode?.(opts);
+    },
+    handlePrefixInput(ch, key, opts) {
+      return Boolean(editorApi.handlePrefixInput?.(ch, key, opts));
     },
   };
 
@@ -108,6 +150,38 @@ export function createExtensionHost({ state, buffer, paint, setMessage }) {
       }
       return null;
     },
-    hooks: { gutters, lineDecorators },
+    runModeKey(mode, ch, key) {
+      const list = modeKeyHandlers.get(mode);
+      if (!list) return false;
+      for (const fn of list) {
+        try {
+          if (fn(ch, key)) return true;
+        } catch {
+          /* ignore */
+        }
+      }
+      return false;
+    },
+    async runExCommands(raw, api) {
+      for (const fn of exCommandHandlers) {
+        try {
+          const res = await fn(raw, state, api);
+          if (res) return res;
+        } catch (err) {
+          return {
+            ok: false,
+            message: err && err.message ? err.message : String(err),
+          };
+        }
+      }
+      return null;
+    },
+    hooks: {
+      gutters,
+      lineDecorators,
+      lineHighlighters,
+      codeCacheKeys,
+      statusSegments,
+    },
   };
 }

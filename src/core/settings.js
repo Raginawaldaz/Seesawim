@@ -13,6 +13,7 @@ export const DEFAULT_SETTINGS = {
     count: 1,
     wordMotion: 1,
     lineOps: 1,
+    search: 1,
     lineNumbers: 1,
     cursorLine: 1,
     autoClearMessage: 1,

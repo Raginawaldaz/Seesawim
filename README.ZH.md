@@ -72,8 +72,9 @@ npm start -- "D:\Seesawim\Demo.txt"
 | **指令（Command）** | `Ctrl+↑` 或 `Ctrl+K` | 底部输入行清空（`红色` 边框）。按键当指令（`hjkl`、数字前缀、`i`、`:`）。真实光标隐藏，上方代码视口高亮当前行与块状光标。 |
 | **输入（Insert）** | `Ctrl+↓`、`Ctrl+J` 或 `i` | 底部显示当前行全文（`白色` 边框），真实光标停在该行（输入法跟随），上方视口同步显示镜像光标。在此编辑并同步到上方。`Enter` 在光标处断行（右半段落到下一行）。行首 `Backspace` 与上一行合并。 |
 | **Ex** | 指令模式下按 `:` | 在底部（`黄色` 边框）输入 `:w`、`:q` 等，回车执行。 |
+| **搜索（Search）** | 指令模式下按 `/` 或 `?` | 在底部（`绿色` 边框，扩展）进行不区分大小写的增量搜索；上方视口实时高亮匹配并预览跳转，`Esc` 退回原位。 |
 
-从输入 / Ex 回到指令模式可用 `Esc`；在指令模式下按 `Esc` 会取消未完成的数字前缀或键序列（`g`、`d`、`y`）。`Ctrl+C` 直接退出进程。
+从输入 / Ex / 搜索回到指令模式可用 `Esc`；在指令模式下按 `Esc` 会取消未完成的数字前缀或键序列（`g`、`d`、`y`），若无未完成序列则清除搜索高亮。`Ctrl+C` 直接退出进程。
 
 ## 快捷键（MVP）
 
@@ -87,6 +88,8 @@ npm start -- "D:\Seesawim\Demo.txt"
 | `gg` / `G` / `N`+`G` | 文件首行 / 末行 / 第 N 行 |
 | `N` + 动作 | 重复，例如 `5j` |
 | `w` / `b` / `e` | 词前进 / 后退 / 词尾（扩展） |
+| `/` / `?` | 向前 / 向后搜索（不区分大小写，扩展） |
+| `n` / `N` | 下一个 / 上一个匹配（支持数字次数，扩展） |
 
 ### 编辑
 
@@ -115,6 +118,7 @@ npm start -- "D:\Seesawim\Demo.txt"
 | `:wq` / `:x` | 保存并退出 |
 | `:q!` | 不保存强制退出（恢复进入前的终端） |
 | `:wq!` | 写入并退出 |
+| `:noh` / `:nohlsearch` | 清除搜索高亮（扩展） |
 
 ## 项目结构
 
@@ -137,6 +141,7 @@ Seesawim/
       count/
       wordMotion/
       lineOps/
+      search/
       lineNumbers/
       cursorLine/
       autoClearMessage/
@@ -155,6 +160,7 @@ extensions:
   count: 1             # 数字前缀，如 5j
   wordMotion: 1        # w / b / e，输入模式 Ctrl+W
   lineOps: 1           # x / dd / yy / p / P
+  search: 1            # / / ? / n / N / :noh
   lineNumbers: 1
   cursorLine: 1        # 当前行标记
   autoClearMessage: 1  # 下一次按键清除状态栏消息

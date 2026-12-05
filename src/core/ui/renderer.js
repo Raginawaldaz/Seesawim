@@ -56,19 +56,31 @@ export function createRenderer(ui, getState, hooks) {
       ex: '{black-fg}{yellow-bg} EX {/yellow-bg}{/black-fg}',
     };
     const modePill =
-      modePills[state.mode] || `{inverse} ${escapeTags(state.mode.toUpperCase())} {/inverse}`;
+      state.modeTheme?.pill ||
+      modePills[state.mode] ||
+      `{inverse} ${escapeTags(state.mode.toUpperCase())} {/inverse}`;
     const pos = `${state.cursor.row + 1}:${state.cursor.col + 1}`;
     const pendingParts = [];
     if (state.countPrefix) pendingParts.push(`x${state.countPrefix}`);
     if (state.pendingOp) pendingParts.push(state.pendingOp);
     const pending = pendingParts.length ? `  ${escapeTags(pendingParts.join(' '))}` : '';
+    const extraParts = [];
+    for (const fn of hooks.statusSegments || []) {
+      try {
+        const seg = fn(state);
+        if (seg != null && seg !== '') extraParts.push(String(seg));
+      } catch {
+        /* ignore */
+      }
+    }
+    const extra = extraParts.length ? `  ${extraParts.join('  ')}` : '';
     const kind = state.messageKind || 'info';
     let msg = '';
     if (state.message) {
       const color = kind === 'error' ? 'red' : 'white';
       msg = `  {${color}-fg}${escapeTags(state.message)}{/${color}-fg}`;
     }
-    const content = ` ${modePill}  ${pos}${pending}${msg}`;
+    const content = ` ${modePill}  ${pos}${pending}${extra}${msg}`;
     const key = content;
     if (key === cache.statusKey) return;
     cache.statusKey = key;
@@ -82,15 +94,18 @@ export function createRenderer(ui, getState, hooks) {
     const text = mode === 'command' ? '' : state.inputText;
     const caretCol = state.inputCol;
     const width = screen.width || 80;
-    const borderFg = mode === 'insert' ? 'white' : mode === 'ex' ? 'yellow' : 'red';
+    const borderFg =
+      state.modeTheme?.borderFg ||
+      (mode === 'insert' ? 'white' : mode === 'ex' ? 'yellow' : 'red');
     const prompt =
-      mode === 'insert'
+      state.modeTheme?.prompt ||
+      (mode === 'insert'
         ? '>'
         : mode === 'ex'
           ? '{yellow-fg}>{/yellow-fg}'
-          : '{red-fg}>{/red-fg}';
+          : '{red-fg}>{/red-fg}');
 
-    const inputKey = `${mode}|${text}|${caretCol}|${state.inputHScroll}|${width}|${borderFg}`;
+    const inputKey = `${mode}|${text}|${caretCol}|${state.inputHScroll}|${width}|${borderFg}|${prompt}`;
     if (inputKey === cache.inputKey) {
       return lastCaret;
     }
@@ -154,6 +169,37 @@ export function createRenderer(ui, getState, hooks) {
     return out;
   }
 
+  function highlightsFor(row, line) {
+    const list = hooks.lineHighlighters || [];
+    if (!list.length) return null;
+    const spans = [];
+    for (const fn of list) {
+      try {
+        const res = fn(row, line);
+        if (Array.isArray(res) && res.length) {
+          for (const span of res) spans.push(span);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
+    return spans.length ? spans : null;
+  }
+
+  function extCacheKey(state) {
+    const list = hooks.codeCacheKeys || [];
+    if (!list.length) return '';
+    return list
+      .map((fn) => {
+        try {
+          return fn(state) ?? '';
+        } catch {
+          return '';
+        }
+      })
+      .join('~');
+  }
+
   function renderCode(state) {
     const buffer = state.buffer;
     const cursor = state.cursor;
@@ -185,6 +231,8 @@ export function createRenderer(ui, getState, hooks) {
       state.mode,
       hooks.gutters.length,
       hooks.lineDecorators.length,
+      (hooks.lineHighlighters || []).length,
+      extCacheKey(state),
     ].join('|');
     if (key === cache.codeKey) return;
     cache.codeKey = key;
@@ -200,7 +248,8 @@ export function createRenderer(ui, getState, hooks) {
       const line = buffer.getLine(i) ?? '';
       const gutter = guttersFor(i);
       const cursorSpec = i === cursor.row ? { col: cursor.col, ...cursorStyle } : null;
-      const rendered = renderLineSlice(line, hscroll, bodyWidth, cursorSpec);
+      const highlights = highlightsFor(i, line);
+      const rendered = renderLineSlice(line, hscroll, bodyWidth, cursorSpec, highlights);
       const body = decorateBody(i, rendered);
       out.push(`${gutter}${body}`);
     }

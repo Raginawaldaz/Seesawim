@@ -33,7 +33,8 @@ export function startEditor(filePath) {
   const { screen, inputRow } = ui;
 
   const state = {
-    mode: 'command', // command | insert | ex
+    mode: 'command', // command | insert | ex | extension modes
+    modeTheme: null,
     buffer,
     cursor: createCursor(0, 0),
     countPrefix: '',
@@ -76,6 +77,11 @@ export function startEditor(filePath) {
     buffer,
     paint,
     setMessage,
+    editorApi: {
+      enterCommandMode,
+      enterInputMode,
+      handlePrefixInput,
+    },
   });
 
   renderer = createRenderer(ui, () => state, host.hooks);
@@ -157,6 +163,7 @@ export function startEditor(filePath) {
     setMode('command');
     clearCommandPending(state);
     state.countPrefix = '';
+    state.modeTheme = null;
     state.inputText = '';
     state.inputCol = 0;
     state.inputHScroll = 0;
@@ -169,6 +176,7 @@ export function startEditor(filePath) {
     setMode('insert');
     clearCommandPending(state);
     state.countPrefix = '';
+    state.modeTheme = null;
     state.cursor = clampCursor(state.cursor, buffer);
     state.inputText = buffer.getLine(state.cursor.row);
     state.inputCol = Math.min(state.cursor.col, state.inputText.length);
@@ -182,8 +190,31 @@ export function startEditor(filePath) {
     setMode('ex');
     clearCommandPending(state);
     state.countPrefix = '';
+    state.modeTheme = null;
     state.inputText = ':';
     state.inputCol = 1;
+    state.inputHScroll = 0;
+    state.message = '';
+    state.messageKind = 'info';
+    focusInput();
+    paint();
+  }
+
+  function enterInputMode({
+    mode,
+    pill = null,
+    borderFg = 'white',
+    prompt = '>',
+    inputText = '',
+    inputCol = String(inputText).length,
+  }) {
+    if (!mode) return;
+    setMode(mode);
+    clearCommandPending(state);
+    state.countPrefix = '';
+    state.modeTheme = { pill, borderFg, prompt };
+    state.inputText = String(inputText);
+    state.inputCol = Math.max(0, Math.min(inputCol, state.inputText.length));
     state.inputHScroll = 0;
     state.message = '';
     state.messageKind = 'info';
@@ -234,7 +265,8 @@ export function startEditor(filePath) {
     let raw = state.inputText;
     if (raw.startsWith(':')) raw = raw.slice(1);
     try {
-      const result = await runExCommand(state, raw, api);
+      const extResult = await host.runExCommands(raw, api);
+      const result = extResult || (await runExCommand(state, raw, api));
       if (shuttingDown || result.quit) return;
       enterCommandMode();
       if (result.gotoLine != null) {
@@ -374,68 +406,107 @@ export function startEditor(filePath) {
     }
   }
 
-  function handleExKey(ch, key) {
+  function handlePrefixInput(ch, key, opts = {}) {
+    const prefix = opts.prefix ?? '';
+    const minCol = prefix.length;
+    const onCancel = opts.onCancel || enterCommandMode;
+    const onSubmit = opts.onSubmit;
+    const onChange = opts.onChange;
+
     const toggle = modeFromBlessedKey(key.full);
-    if (toggle === 'command' || key.full === 'escape') {
-      enterCommandMode();
-      return;
+    if (toggle === 'command' || key.full === 'escape' || key.name === 'escape') {
+      onCancel();
+      return true;
     }
 
     const enter = consumeEnter(key, ch);
     if (enter === 'fire') {
-      submitEx();
-      return;
+      if (onSubmit) onSubmit();
+      return true;
     }
-    if (enter) return;
+    if (enter) return true;
 
     if (key.full === 'backspace' || key.name === 'backspace') {
-      if (state.inputText === ':' && state.inputCol <= 1) {
-        enterCommandMode();
-        return;
+      if (state.inputText === prefix && state.inputCol <= minCol) {
+        onCancel();
+        return true;
       }
-      if (state.inputCol > 0) {
+      if (state.inputCol > minCol) {
         state.inputText =
           state.inputText.slice(0, state.inputCol - 1) +
           state.inputText.slice(state.inputCol);
         state.inputCol -= 1;
-        if (!state.inputText.startsWith(':')) {
-          state.inputText = ':' + state.inputText.replace(/^:+/, '');
-          state.inputCol = Math.min(state.inputCol + 1, state.inputText.length);
+        if (prefix && !state.inputText.startsWith(prefix)) {
+          state.inputText = prefix + state.inputText.slice(minCol);
+          state.inputCol = Math.max(
+            minCol,
+            Math.min(state.inputCol, state.inputText.length)
+          );
         }
+        if (onChange) onChange(state.inputText);
         paint();
       }
-      return;
+      return true;
+    }
+
+    const nav = navKeyFromBlessed(key);
+    if (nav === 'home') {
+      state.inputCol = minCol;
+      paint();
+      return true;
+    }
+    if (nav === 'end') {
+      state.inputCol = state.inputText.length;
+      paint();
+      return true;
+    }
+    if (nav === 'delete') {
+      if (state.inputCol < state.inputText.length) {
+        state.inputText =
+          state.inputText.slice(0, state.inputCol) +
+          state.inputText.slice(state.inputCol + 1);
+        if (onChange) onChange(state.inputText);
+        paint();
+      }
+      return true;
     }
 
     if (key.full === 'left' || key.name === 'left') {
-      state.inputCol = Math.max(1, state.inputCol - 1); // keep leading ':'
+      state.inputCol = Math.max(minCol, state.inputCol - 1);
       paint();
-      return;
+      return true;
     }
     if (key.full === 'right' || key.name === 'right') {
       state.inputCol = Math.min(state.inputText.length, state.inputCol + 1);
       paint();
-      return;
-    }
-    if (key.full === 'home' || key.name === 'home') {
-      state.inputCol = 1;
-      paint();
-      return;
-    }
-    if (key.full === 'end' || key.name === 'end') {
-      state.inputCol = state.inputText.length;
-      paint();
-      return;
+      return true;
     }
 
-    if (ch && ch.length === 1 && !key.ctrl && !key.meta && ch >= ' ') {
+    if (
+      ch &&
+      ch.length >= 1 &&
+      !key.ctrl &&
+      !key.meta &&
+      !/[\x00-\x1f\x7f]/.test(ch)
+    ) {
       state.inputText =
         state.inputText.slice(0, state.inputCol) +
         ch +
         state.inputText.slice(state.inputCol);
-      state.inputCol += 1;
+      state.inputCol += ch.length;
+      if (onChange) onChange(state.inputText);
       paint();
+      return true;
     }
+    return false;
+  }
+
+  function handleExKey(ch, key) {
+    handlePrefixInput(ch, key, {
+      prefix: ':',
+      onSubmit: submitEx,
+      onCancel: enterCommandMode,
+    });
   }
 
   function handleCommandKeypress(ch, key) {
@@ -456,6 +527,11 @@ export function startEditor(filePath) {
       if (state.countPrefix || state.pendingOp) {
         state.countPrefix = '';
         clearCommandPending(state);
+        paint();
+        return;
+      }
+      const extEsc = host.runCommandKeys('', key);
+      if (extEsc && extEsc.handled) {
         paint();
       }
       return;
@@ -484,7 +560,7 @@ export function startEditor(filePath) {
         return;
       }
       if (extResult.message != null && extResult.message !== '') {
-        setMessage(extResult.message, 'info');
+        setMessage(extResult.message, extResult.messageKind || 'info');
         return;
       }
       paint();
@@ -503,7 +579,7 @@ export function startEditor(filePath) {
       return;
     }
     if (result.message != null && result.message !== '') {
-      setMessage(result.message, 'info');
+      setMessage(result.message, result.messageKind || 'info');
       return;
     }
     paint();
@@ -529,7 +605,9 @@ export function startEditor(filePath) {
     }
     if (state.mode === 'ex') {
       handleExKey(ch, key);
+      return;
     }
+    host.runModeKey(state.mode, ch, key);
   });
 
   screen.key(['C-c'], () => shutdown(0));

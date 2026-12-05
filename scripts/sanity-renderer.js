@@ -111,6 +111,24 @@ console.log('renderLineSlice cursor placement');
     ansi.includes('\x1b[1ma\x1b[30m\x1b[47mb\x1b[49m\x1b[39mc\x1b[22m'),
     'bold + fg/bg cursor resets bg/fg before c and bold after c'
   );
+
+  // Highlight spans + overlapping cursor priority
+  const hlNoCursor = renderLineSlice('hello foo bar', 0, 20, null, [{ start: 6, end: 9 }]);
+  assert(
+    hlNoCursor === 'hello {black-fg}{yellow-bg}foo{/yellow-bg}{/black-fg} bar',
+    'highlights span cleanly when no cursor on row'
+  );
+  const hlWithCursor = renderLineSlice('hello {foo}', 0, 20, spec(7), [{ start: 6, end: 11 }]);
+  assert(
+    hlWithCursor ===
+      'hello {black-fg}{yellow-bg}{open}{/yellow-bg}{/black-fg}{black-fg}{white-bg}f{/white-bg}{/black-fg}{black-fg}{yellow-bg}oo{close}{/yellow-bg}{/black-fg}',
+    'cursor wins inside highlighted span and braces escape safely'
+  );
+  const boldHlAnsi = blessed.helpers.parseTags(`{bold}${hlWithCursor}{/bold}`, { program: prog });
+  assert(
+    boldHlAnsi.includes('\x1b[1mhello \x1b[30m\x1b[43m{\x1b[49m\x1b[39m\x1b[30m\x1b[47mf\x1b[49m\x1b[39m\x1b[30m\x1b[43moo}\x1b[49m\x1b[39m\x1b[22m'),
+    'bold + yellow highlight + white cursor composes without SGR leak'
+  );
 }
 
 console.log('renderer integration (mock ui boxes)');
@@ -163,6 +181,15 @@ console.log('renderer integration (mock ui boxes)');
   const hooks = {
     gutters: [() => ' 1 '],
     lineDecorators: [(_row, body) => body],
+    lineHighlighters: [
+      (_row, line) => {
+        if (!state.modeTheme || state.mode !== 'search') return null;
+        const idx = line.indexOf('short');
+        return idx >= 0 ? [{ start: idx, end: idx + 5 }] : null;
+      },
+    ],
+    codeCacheKeys: [() => (state.mode === 'search' ? 's:short' : '')],
+    statusSegments: [() => (state.mode === 'search' ? '[1/1]' : '')],
   };
 
   const renderer = createRenderer(ui, () => state, hooks);
@@ -200,6 +227,26 @@ console.log('renderer integration (mock ui boxes)');
   state.cursor = createCursor(1, 2);
   renderer.paintSync();
   assert(state.codeHScroll === 0, 'moving to short line resets codeHScroll to 0');
+
+  // Extension modeTheme + lineHighlighters + statusSegments
+  state.mode = 'search';
+  state.modeTheme = {
+    pill: '{black-fg}{green-bg} SEARCH {/green-bg}{/black-fg}',
+    borderFg: 'green',
+    prompt: '{green-fg}>{/green-fg}',
+  };
+  state.inputText = '/short';
+  state.inputCol = 6;
+  state.cursor = createCursor(1, 0);
+  renderer.paintSync();
+  assert(ui.ruleTop.style.fg === 'green', 'custom modeTheme sets green border');
+  assert(ui.status.content.includes('{black-fg}{green-bg} SEARCH {/green-bg}{/black-fg}'), 'custom mode pill');
+  assert(ui.status.content.includes('[1/1]'), 'statusSegments rendered');
+  assert(
+    ui.code.content.includes('{black-fg}{white-bg}s{/white-bg}{/black-fg}{black-fg}{yellow-bg}hort{/yellow-bg}{/black-fg}'),
+    'lineHighlighters renders match around cursor'
+  );
+  state.modeTheme = null;
 }
 
 console.log('commands pendingOp transitions');

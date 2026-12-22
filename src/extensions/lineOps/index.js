@@ -148,11 +148,12 @@ export default {
           row: ctx.state.cursor.row,
           col: ctx.state.cursor.col,
         };
+        const versionBefore = ctx.buffer.version;
         const result = deleteChars(ctx.buffer, ctx.state.cursor, count, {
           cursorBefore: before,
         });
         ctx.state.cursor = result.cursor;
-        ctx.state.dirty = true;
+        if (ctx.buffer.version !== versionBefore) ctx.state.dirty = true;
         return { handled: true, enterInsert: false, enterEx: false, message: null };
       }
 

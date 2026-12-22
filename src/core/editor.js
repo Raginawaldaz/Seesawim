@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import { TextBuffer } from './buffer.js';
 import { createCursor, clampCursor, gotoLine } from './cursor.js';
+import { syncInsertToBuffer, openLineForInsert } from './insertOps.js';
 import { handleCommandKey, clearCommandPending } from './commands.js';
 import { runExCommand, resolveSavePath } from './ex.js';
 import { modeFromBlessedKey, commandKeyFromBlessed, navKeyFromBlessed } from './keys.js';
@@ -41,6 +42,7 @@ export function startEditor(filePath) {
     pendingOp: '',
     filePath: resolved,
     dirty: false,
+    savedText: buffer.toString(),
     message: exists ? '' : 'New file (not on disk yet)',
     messageKind: 'info',
     messageTimer: null,
@@ -134,6 +136,7 @@ export function startEditor(filePath) {
       const body = buffer.toString();
       fs.writeFileSync(target, body, 'utf8');
       state.filePath = target;
+      state.savedText = body;
       state.dirty = false;
       host.emit('save', { path: target });
       if (!shuttingDown) paint();
@@ -171,17 +174,21 @@ export function startEditor(filePath) {
     paint();
   }
 
-  function enterInsertMode() {
+  function enterInsertMode(openLine = null) {
     if (state.mode === 'insert') return;
     setMode('insert');
     clearCommandPending(state);
     state.countPrefix = '';
     state.modeTheme = null;
     state.cursor = clampCursor(state.cursor, buffer);
-    state.inputText = buffer.getLine(state.cursor.row);
-    state.inputCol = Math.min(state.cursor.col, state.inputText.length);
     state.message = '';
     state.messageKind = 'info';
+    if (openLine) {
+      openLineForInsert(state, openLine);
+    } else {
+      state.inputText = buffer.getLine(state.cursor.row);
+      state.inputCol = Math.min(state.cursor.col, state.inputText.length);
+    }
     focusInput();
     paint();
   }
@@ -220,16 +227,6 @@ export function startEditor(filePath) {
     state.messageKind = 'info';
     focusInput();
     paint();
-  }
-
-  function syncInsertToBuffer() {
-    const before = { row: state.cursor.row, col: state.cursor.col };
-    buffer.setLine(state.cursor.row, state.inputText, {
-      cursorBefore: before,
-      cursorAfter: { row: state.cursor.row, col: state.inputCol },
-    });
-    state.cursor.col = state.inputCol;
-    state.dirty = true;
   }
 
   function insertEnter() {
@@ -571,7 +568,7 @@ export function startEditor(filePath) {
 
     const result = handleCommandKey(state, cmdKey);
     if (result.enterInsert) {
-      enterInsertMode();
+      enterInsertMode(result.openLine);
       return;
     }
     if (result.enterEx) {

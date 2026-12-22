@@ -16,14 +16,15 @@ Author: Reynolds. License: Apache-2.0. `"type": "module"`, Node >= 18.
 npm install                 # install deps (neo-blessed, yaml)
 npm start                   # open demo.txt (project root) in the TUI
 npm start -- path/to/file.txt   # open a specific file (mind the space after --)
+npm test                    # Node built-in test runner (non-TUI checks)
 npm run install-global      # install a global `ssw` launcher (user-writable dir, no symlink/admin)
 npm run uninstall-global
-node scripts/sanity-buffer.js   # one-shot TextBuffer / undo-invert checks
 ```
 
-There is **no test suite, linter, or build step**. "Running" it means launching
-the interactive TUI. It must be run in a real terminal (Windows Terminal etc.),
-not an IDE integrated terminal — see the README for why.
+There is **no linter or build step**. `npm test` runs the node:test suite under
+`tests/`. "Running" the editor itself means launching the interactive TUI in a
+real terminal (Windows Terminal etc.), not an IDE integrated terminal — see the
+README for why.
 
 ## Architecture
 
@@ -35,6 +36,7 @@ src/
     buffer.js                  # TextBuffer class (replaceLines primitive + change events)
     cursor.js                  # Pure cursor helpers (clamp/move against buffer)
     commands.js                # Core command-mode motions (hjkl) + i / :
+    insertOps.js               # Insert-mode buffer sync + open-line helper
     ex.js                      # Ex-command parsing (:w :q :wq :x)
     keys.js                    # blessed key -> mode/command normalization
     settings.js                # Load settings.yaml (defaults on missing/invalid)
@@ -54,7 +56,12 @@ bin/ssw.js
 scripts/
   install-global.js
   uninstall-global.js
-  sanity-buffer.js
+tests/
+  buffer.test.js
+  editorState.test.js
+  undo.test.js
+  search.test.js
+  renderer.test.js
 settings.yaml                  # Extension 1/0 switches
 demo.txt
 ```
@@ -66,7 +73,7 @@ demo.txt
    `settings.yaml`, and installs a single `screen.on('keypress')` handler.
    **There is no nested textbox** — all keys route through one handler.
 2. `state` holds: `mode`, `buffer` (TextBuffer), `cursor` `{row,col}`,
-   `countPrefix`, `filePath`, `dirty`, `message`/`messageKind`, and input-line
+   `countPrefix`, `filePath`, `dirty`, `savedText`, `message`/`messageKind`, and input-line
    state (`inputText`, `inputCol`, `inputHScroll`).
 3. `requestPaint()` coalesces redraws via `setImmediate`. The renderer paints
    only the visible viewport (no full-buffer `setContent`), skips unchanged

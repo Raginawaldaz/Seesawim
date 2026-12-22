@@ -112,6 +112,13 @@ export default {
       });
     }
 
+    function syncDirty() {
+      ctx.state.dirty =
+        typeof ctx.state.savedText === 'string'
+          ? ctx.buffer.toString() !== ctx.state.savedText
+          : true;
+    }
+
     function undo() {
       closeGroup();
       if (!undoStack.length) {
@@ -131,7 +138,7 @@ export default {
         if (group.cursorBefore) {
           ctx.state.cursor = { ...group.cursorBefore };
         }
-        ctx.state.dirty = true;
+        syncDirty();
         if (ctx.state.mode === 'insert') {
           ctx.state.inputText = ctx.buffer.getLine(ctx.state.cursor.row);
           ctx.state.inputCol = Math.min(
@@ -166,7 +173,7 @@ export default {
         if (group.cursorAfter) {
           ctx.state.cursor = { ...group.cursorAfter };
         }
-        ctx.state.dirty = true;
+        syncDirty();
         if (ctx.state.mode === 'insert') {
           ctx.state.inputText = ctx.buffer.getLine(ctx.state.cursor.row);
           ctx.state.inputCol = Math.min(

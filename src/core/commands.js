@@ -31,6 +31,7 @@ export function handleCommandKey(state, key) {
     handled: false,
     enterInsert: false,
     enterEx: false,
+    openLine: null,
     message: null,
   };
 
@@ -130,32 +131,16 @@ export function handleCommandKey(state, key) {
   }
 
   if (key === 'o') {
-    state.cursor = clampCursor(state.cursor, buffer);
-    const before = { row: state.cursor.row, col: state.cursor.col };
-    const newRow = state.cursor.row + 1;
-    buffer.insertLine(newRow, '', {
-      cursorBefore: before,
-      cursorAfter: { row: newRow, col: 0 },
-    });
-    state.cursor = { row: newRow, col: 0 };
-    state.dirty = true;
     result.handled = true;
     result.enterInsert = true;
+    result.openLine = 'below';
     return result;
   }
 
   if (key === 'O') {
-    state.cursor = clampCursor(state.cursor, buffer);
-    const before = { row: state.cursor.row, col: state.cursor.col };
-    const newRow = state.cursor.row;
-    buffer.insertLine(newRow, '', {
-      cursorBefore: before,
-      cursorAfter: { row: newRow, col: 0 },
-    });
-    state.cursor = { row: newRow, col: 0 };
-    state.dirty = true;
     result.handled = true;
     result.enterInsert = true;
+    result.openLine = 'above';
     return result;
   }
 
